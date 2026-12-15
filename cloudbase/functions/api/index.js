@@ -295,14 +295,17 @@ async function adminSummary(q) {
 }
 
 const CSV_COLS = [
-  'id','pid','sid','at','received_at','schema_version','lesson','level','step_id','title','version','exercise','source_round',
+  'id','pid','sid','round_id','at','received_at','schema_version','lesson','level','step_id','title','version','exercise','source_round',
   'mode','hint','bpm','attempt','from','total','hits','misses','extras','duration_hits','mean_abs','avg_offset','shift',
   'correct_rate','passed','issue','precision','experience','device_type','input_methods','rating_difficulty','rating_hint_helpful',
-  'quick_id','quick_phase','quick_step',
+  'quick_id','quick_phase','quick_step','record',
 ];
 function csvCell(v) {
   if (v === null || v === undefined) return '';
-  const s = Array.isArray(v) ? v.join(' ') : String(v);
+  // record 是 jsonb 对象/数组，序列化成紧凑 JSON；其余数组沿用空格拼接。
+  const s = Array.isArray(v)
+    ? (v.every((x) => x === null || typeof x !== 'object') ? v.join(' ') : JSON.stringify(v))
+    : (typeof v === 'object' ? JSON.stringify(v) : String(v));
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 async function adminExport(q) {

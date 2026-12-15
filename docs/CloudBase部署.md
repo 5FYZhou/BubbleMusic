@@ -45,8 +45,21 @@ npm run build:cloudbase      # 读 .env.cloudbase，注入网关地址 + hash �
 
 ## 备份与导出
 
-- 管理页「导出 CSV」按当前筛选导出全部明细（UTF-8 BOM，Excel 可直接打开）。
-- 也可用 MCP：`queryPgDatabase(action="sql", sql="select * from public.practice_rounds order by at desc")`。
+- 管理页「导出 CSV」按当前筛选导出全部明细（UTF-8 BOM，Excel 可直接打开），单次上限 10000 行。列定义在云函数 `index.js` 的 `CSV_COLS`（当前 40 列）。
+- **CSV 全部 40 列**：
+  - 标识/版本：`id`、`pid`、`sid`、`round_id`、`schema_version`
+  - 时间：`at`（客户端练习时间）、`received_at`（服务器接收时间），均为毫秒
+  - 课程/条件：`lesson`、`level`、`step_id`、`title`、`version`、`exercise`、`source_round`、`mode`、`hint`
+  - 练习参数：`bpm`、`attempt`、`from`、`total`
+  - 判定计数：`hits`、`misses`、`extras`、`duration_hits`
+  - 误差指标：`mean_abs`、`avg_offset`、`shift`、`correct_rate`（浮点）
+  - 结果/评分：`passed`（布尔）、`issue`、`precision`
+  - 参与者属性：`experience`、`device_type`、`input_methods`（数组，空格拼接）
+  - 主观评价：`rating_difficulty`、`rating_hint_helpful`
+  - 快速体验：`quick_id`、`quick_phase`、`quick_step`
+  - **原始数据**：`record`（jsonb，完整记录的紧凑 JSON 字符串，含 `targets`/`events` 逐音数据，用于复算和深度分析）
+- 说明：导出时所有值统一转成文本，`null` 为空单元格；数组用空格拼接；含逗号/引号的字段自动加引号转义；`record` 内容是 JSON 字符串，Excel 里是纯文本，需解析才能看逐音结构。
+- 也可用 MCP：`queryPgDatabase(action="sql", sql="select * from public.practice_rounds order by at desc")`。想直接看逐音可查 `record` 列：`select id, record from public.practice_rounds limit 5`。
 - 迁移历史用 `managePgDatabase(action="listMigrations")` 查看。
 
 ## 常见报错
@@ -64,4 +77,4 @@ npm run build:cloudbase      # 读 .env.cloudbase，注入网关地址 + hash �
 1. **如何启动**：本地开发 `npm run dev`；本地演示双击 `启动.cmd`（离线模式，不上传）；线上见上方网址。
 2. **已完成什么**：数据契约 schemaVersion 2（ti/experience/deviceType/inputMethods/rating）；前端采集弹窗与上传队列；PG 三表与云函数（batch 去重/评价补写/admin 三接口）；管理报告页；全流程已部署上线。
 3. **已知问题**：pid 只认浏览器，跨设备/共用电脑无法区分到人；主观评价为自愿、可能缺失；体验版资源点有限且需手动续期；自定义域名未绑（默认域名已够用且免备案）。
-4. **下一位从哪接**：数据字段变更需三处同步（`docs/数据交接.md`、前端 `rhythmLog.ts`、云函数 `toRow`）；要加分析指标优先改 `adminSummary`；密钥轮换需重新分段注入三个环境变量并重新部署函数。
+4. **下一位从哪接**：数据字段变更需四处同步（`docs/数据交接.md`、前端 `rhythmLog.ts`、云函数 `toRow`、云函数 `CSV_COLS` 及本文档列清单）；要加分析指标优先改 `adminSummary`；密钥轮换需重新分段注入三个环境变量并重新部署函数。
