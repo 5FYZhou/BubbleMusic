@@ -23,7 +23,7 @@ export interface QueueItem {
 }
 
 const API_BASE = String(import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '')
-const ENDPOINT = API_BASE ? `${API_BASE}/api/practice-rounds/batch` : ''
+const ENDPOINT = API_BASE ? `${API_BASE}/api` : ''
 
 export function uploadEnabled(): boolean {
   return ENDPOINT.length > 0
@@ -113,7 +113,7 @@ async function flush(): Promise<void> {
     const res = await fetch(ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ schemaVersion: 2, records: [next.record] }),
+      body: JSON.stringify({ action: 'batch', schemaVersion: 2, records: [next.record] }),
     })
     if (res.ok) {
       queue = queue.filter((q) => q !== next)
@@ -143,7 +143,7 @@ function beaconFlush(): void {
   try {
     navigator.sendBeacon(
       ENDPOINT,
-      new Blob([JSON.stringify({ schemaVersion: 2, records: due.map((q) => q.record) })], {
+      new Blob([JSON.stringify({ action: 'batch', schemaVersion: 2, records: due.map((q) => q.record) })], {
         type: 'application/json',
       }),
     )
