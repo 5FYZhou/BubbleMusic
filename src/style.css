@@ -1,0 +1,143 @@
+@import './assets/fonts/fonts.css';
+
+/* ── 设计变量 ─────────────────────────────────────────────
+   暖米色纸面 + 陶土橙点缀；标题衬线、正文无衬线、数字等宽。 */
+:root {
+  --bg: #f5f1e7;
+  --bg-deep: #efe9db;
+  --surface: #fbf8f0;
+  --surface-2: #fffdf8;
+
+  --ink: #17150f;
+  --ink-soft: #3b362b;
+  --muted: #6d6556;
+  --faint: #7e7666;
+
+  --line: #e4dbcb;
+  --line-strong: #d3c7b2;
+
+  --clay: #b4522f;
+  --clay-light: #d97757;
+  --clay-wash: #f3e0d3;
+
+  --sage: #5f7252;
+  --sage-wash: #e6ebdc;
+  --amber: #a97a35;
+  --amber-wash: #f4e7cf;
+  --stone: #8a8272;
+  --stone-wash: #eae3d6;
+
+  --night: #16140f;
+  --night-soft: #24211a;
+
+  --font-serif: 'DM Serif Display', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-sans: 'DM Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 26px;
+  --r-pill: 999px;
+
+  --shadow-soft: 0 22px 48px -30px rgba(72, 56, 34, 0.46);
+  --shadow-lift: 0 30px 56px -28px rgba(72, 56, 34, 0.5);
+
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur: 0.42s;
+
+  color-scheme: light;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: none;
+  -moz-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+  background:
+    radial-gradient(880px 560px at 6% -12%, #fdf8ec 0%, rgba(253, 248, 236, 0) 62%),
+    radial-gradient(820px 620px at 102% 2%, #f2e5d4 0%, rgba(242, 229, 212, 0) 58%),
+    radial-gradient(760px 620px at 50% 112%, #efe6d4 0%, rgba(239, 230, 212, 0) 62%),
+    var(--bg);
+  background-attachment: fixed;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* 纸面颗粒：很轻的一层，用 SVG 噪声当纹理，不额外占带宽 */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.045;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+::selection {
+  background: var(--clay-wash);
+  color: var(--ink);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.serif {
+  font-family: var(--font-serif);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 数字统一按等宽排，避免跳动 */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
