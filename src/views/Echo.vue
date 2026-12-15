@@ -22,6 +22,7 @@ const completed=computed(()=>new Set(records.value.filter(r=>r.echoStep && r.mod
 const passed=ref(false)
 let sourceRound:string|undefined
 const mode=ref<RunMode>(), heard=ref(false), pressed=ref(false), beat=ref(-LEAD_BEATS)
+const started=ref(false)
 const feedback=ref<ReturnType<typeof assessDuration>>()
 const guided=ref(false), error=ref(''), tempo=ref(song.bpm)
 const listening=computed(()=>mode.value==='demo')
@@ -30,9 +31,15 @@ const instruction=computed(()=>{
   if(error.value)return error.value
   if(listening.value)return '听一听，记住每个音的长短和停顿。'
   if(mode.value==='guided')return '跟着竖线按住泡泡，走到音符末尾再松开。'
-  if(mode.value==='solo')return beat.value<0?'倒数结束后，用泡泡或空格按出刚才的节奏。':'按住发声，松手停音。'
+  if(mode.value==='solo')return started.value?'按住发声，松手停音。':'第一下按下就开始计时，按刚才的节奏弹。'
   if(heard.value)return '用泡泡或空格还原节奏，音高会自动变化。'
   return '先听一句，再用泡泡按出它的节奏。'
+})
+const count=computed(()=>{
+  if(!mode.value)return '♫'
+  if(mode.value==='solo'&&!started.value)return '♪'
+  if(beat.value<0)return Math.min(LEAD_BEATS,Math.ceil(-beat.value))
+  return listening.value?'♪':''
 })
 let replays=0
 let input:number|'space'|null=null
@@ -40,6 +47,7 @@ function stop(){
   session.stop()
   input=null
   pressed.value=false
+  started.value=false
   mode.value=undefined
 }
 async function play(run:RunMode){
@@ -47,11 +55,13 @@ async function play(run:RunMode){
   feedback.value=undefined
   mode.value=run
   beat.value=-LEAD_BEATS
+  started.value=false
   error.value=''
   tempo.value=run==='guided'?Math.round(song.bpm*.8):song.bpm
   session.lesson={...phrase.lesson,bpm:tempo.value}
   session.audibleBeats=run==='solo'?0:8
-  try{await session.play(run)}
+  // 独立复现：时间与预备拍无关，第一下按下才是第 0 拍
+  try{await session.play(run,{startOnFirstPress:run==='solo'})}
   catch{stop();error.value='声音未能启动，请再试一次。'}
 }
 session.hooks={
@@ -60,6 +70,7 @@ session.hooks={
     mode.value=undefined
     input=null
     pressed.value=false
+    started.value=false
     if(run==='demo'){
       if(heard.value)replays++
       heard.value=true
@@ -89,7 +100,7 @@ session.hooks={
       t:Math.round(e.t),d:Math.round(e.d),hit:result.marks[i]?1:0,b:0
     })))
     rec.echoStep=index+1
-    rec.version='echo-2'
+    rec.version='echo-3'
     rec.passed=passed.value
     rec.sourceRound=sourceRound
     rec.exercise=guided.value?'support':sourceRound?'recheck':'full'
@@ -105,8 +116,10 @@ session.hooks={
   }
 }
 function down(id:number|'space',stamp:number){
-  if(input!==null || !mode.value || listening.value || session.musicMs < -(mode.value==='solo'?300:windowsOf(precision).hitMs))return
-  if(session.down(stamp)){input=id;pressed.value=true}
+  if(input!==null || !mode.value || listening.value)return
+  // 独立复现没有预备拍，第一下按下随时可开始；跟练仍需等预备窗口
+  if(mode.value!=='solo' && session.musicMs < -windowsOf(precision).hitMs)return
+  if(session.down(stamp)){input=id;started.value=true;pressed.value=true}
 }
 function release(id:number|'space',stamp:number){
   if(input!==id)return
@@ -196,7 +209,7 @@ onBeforeUnmount(()=>{
             <span class="orbit orbit-a"></span><span class="orbit orbit-b"></span>
             <div class="bubble" :class="{press:pressed,pulseOn:sounding}">
               <span class="sheen"></span><span class="ring"></span>
-              <span class="count serif">{{ mode?(beat<0?Math.min(LEAD_BEATS,Math.ceil(-beat)):listening?'♪':''):'♫' }}</span>
+              <span class="count serif">{{ count }}</span>
             </div>
           </div>
         </div>

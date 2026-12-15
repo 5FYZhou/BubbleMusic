@@ -64,6 +64,12 @@ export class RhythmSession {
   holding = false
   hooks: SessionHooks = {}
 
+  /**
+   * 听音复现专用：不从预备拍起算，第一下按下才是音乐第 0 拍。
+   * 默认关闭，其他课仍沿用「预备拍结束 = 第 0 拍」的口径。
+   */
+  private startOnFirstPress = false
+
   private generation = 0
   private t0 = 0
   private raf = 0
@@ -123,8 +129,13 @@ export class RhythmSession {
     this.lesson = lesson
   }
 
-  /** 听音课的慢速跟练保留轻声示范，独立复现只给预备拍。 */
-  async play(mode: RunMode): Promise<void> {
+  /**
+   * 听音课的慢速跟练保留轻声示范，独立复现默认只给预备拍。
+   *
+   * startOnFirstPress 只给听音复现用：不排预备拍、不跑循环，等第一下按下
+   * 时再把第 0 拍锚到那一次事件。其余页面不传这个参数，行为完全不变。
+   */
+  async play(mode: RunMode, opts: { startOnFirstPress?: boolean } = {}): Promise<void> {
     const generation = ++this.generation
     await engine.init()
     if (generation !== this.generation) return
@@ -135,6 +146,9 @@ export class RhythmSession {
     this.events = []
     this.beat = 0
     this.t0 = engine.currentTime + this.leadSec
+    this.startOnFirstPress = !!opts.startOnFirstPress && mode === 'solo'
+
+    if (this.startOnFirstPress) return
 
     const spb = this.spb
     if(this.lesson.id==='L2' && this.tune){
@@ -192,6 +206,7 @@ export class RhythmSession {
     engine.endPractice()
     this.pressing = false
     this.holding = false
+    this.startOnFirstPress = false
     this.state = 'idle'
   }
 
@@ -202,7 +217,15 @@ export class RhythmSession {
     if (this.pressing) return null
 
     this.pressing = true
-    const ev: RawEvent = { t: this.musicMs - this.lagMs(stamp), d: 0 }
+    const lag = this.lagMs(stamp)
+    if (this.startOnFirstPress) {
+      // 后台把音乐第 0 拍锚到这一次按下：t0 = 事件时刻 - 开场数拍。
+      // 之后 musicMs / onBeat / 结束判定仍按原口径跑，只是零点由用户决定。
+      this.t0 = engine.currentTime - lag / 1000 - LEAD_BEATS * this.spb
+      this.startOnFirstPress = false
+      this.loop()
+    }
+    const ev: RawEvent = { t: this.musicMs - lag, d: 0 }
     this.events.push(ev)
 
     if (this.sustained) {
