@@ -25,11 +25,18 @@ const PG_BASE = `https://${ENV_ID}.api.tcloudbasegateway.com/v1/rdb/rest`;
 const MAX_BODY = 2 * 1024 * 1024; // 2MB
 const MAX_RECORDS = 100;
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Token',
+};
+
 function json(statusCode, data, extraHeaders) {
   return {
     statusCode,
     headers: Object.assign(
-      { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' },
+      { 'Content-Type': 'application/json; charset=utf-8' },
+      CORS_HEADERS,
       extraHeaders || {},
     ),
     body: JSON.stringify(data),
@@ -309,7 +316,7 @@ async function adminExport(q) {
   const body = '\uFEFF' + lines.join('\n');
   return {
     statusCode: 200,
-    headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="bubblemusic-rounds.csv"', 'Access-Control-Allow-Origin': '*' },
+    headers: Object.assign({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="bubblemusic-rounds.csv"' }, CORS_HEADERS),
     body,
   };
 }

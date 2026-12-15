@@ -85,6 +85,30 @@ export function updateQueued(record: Record<string, unknown>): void {
   enqueue(record)
 }
 
+/**
+ * 补传：把浏览器本地历史记录整批重新入队。
+ * 用于修复早期版本未上传、或队列被清空但本地记录仍在的情况。
+ * 服务端按 (pid,id) 去重，重复入队不会产生重复数据。
+ * 返回本次新入队的条数（已成功发送过的会被后端判重，安全）。
+ */
+export function enqueueRecords(records: Record<string, unknown>[]): number {
+  if (!uploadEnabled()) return 0
+  let added = 0
+  for (const record of records) {
+    const id = String(record.id ?? '')
+    if (!id) continue
+    const at = queue.findIndex((q) => q.id === id)
+    const item: QueueItem = { id, record, retries: 0, nextAt: 0, status: 'pending' }
+    if (at >= 0) queue[at] = item
+    else { queue.push(item); added += 1 }
+  }
+  if (queue.length > 0) {
+    persist()
+    void flush()
+  }
+  return added
+}
+
 /** 把失败项重置为可发，供手动重试 */
 export function retryFailed(): void {
   let changed = false
@@ -141,15 +165,19 @@ function beaconFlush(): void {
   const due = queue.filter((q) => q.status === 'pending')
   if (due.length === 0) return
   try {
-    navigator.sendBeacon(
+    const ok = navigator.sendBeacon(
       ENDPOINT,
       new Blob([JSON.stringify({ action: 'batch', schemaVersion: 2, records: due.map((q) => q.record) })], {
         type: 'application/json',
       }),
     )
-    // beacon 无法确认结果，这里只清空本次尝试的项，失败由后端幂等去重兜底
-    queue = queue.filter((q) => q.status !== 'pending')
-    persist()
+    // sendBeacon 返回 false 表示连入队都失败，必须保留待下次重试；
+    // 返回 true 只代表已交给浏览器，无法确认服务端结果——但后端按 id 幂等，
+    // 保守起见这里也保留，等下次 flush 收到确认再移除，避免"假成功"丢数据。
+    if (!ok) {
+      for (const q of due) { q.retries += 1; q.nextAt = Date.now() + 1000 }
+      persist()
+    }
   } catch {
     /* 发不出去就留到下次 */
   }

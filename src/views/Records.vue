@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { learnCsvSection, loadLearns, participantId, learnBatch, progressByStep, correctRate, stepId, type LearnRecord } from '../data/rhythmLog'
-import { syncStatus, retryFailed, type SyncStatus } from '../data/sync'
+import { syncStatus, retryFailed, enqueueRecords, uploadEnabled, type SyncStatus } from '../data/sync'
 import waveSticker from '../assets/stickers/wave.webp'
 import { quickReports, phaseNames } from '../core/quick'
 
@@ -51,7 +51,31 @@ const hitAvg = computed(() => {
 const pid = participantId()
 const sync = ref<SyncStatus>(syncStatus())
 function refreshSync() { sync.value = syncStatus() }
-function doRetry() { retryFailed(); window.setTimeout(refreshSync, 400) }
+function doRetry() { retryFailed(); window.setTimeout(refreshSync, 600) }
+const canUpload = uploadEnabled()
+const syncing = ref(false)
+const syncMsg = ref('')
+/** 把本机历史记录整批补传到云端（后端按 id 去重，重复点不会重复入库） */
+function uploadAll() {
+  if (syncing.value) return
+  const records = learnBatch().records as Record<string, unknown>[]
+  if (records.length === 0) { syncMsg.value = '本机还没有记录'; return }
+  enqueueRecords(records)
+  syncing.value = true
+  syncMsg.value = '正在上传…'
+  // 轮询队列直到清空或失败，给出可见反馈
+  const until = Date.now() + 12000
+  const tick = window.setInterval(() => {
+    refreshSync()
+    const done = sync.value.pending === 0 && sync.value.failed === 0
+    if (done || Date.now() > until) {
+      window.clearInterval(tick)
+      syncing.value = false
+      syncMsg.value = done ? '已同步到云端' : '部分待传，联网后会自动重试'
+      refreshSync()
+    }
+  }, 600)
+}
 
 onMounted(() => {
   document.title = '练习记录 — BubbleMusic'
@@ -145,10 +169,15 @@ function download(format:'csv'|'json') {
       </div>
     </section>
 
-    <section v-if="sync.enabled && (sync.pending > 0 || sync.failed > 0)" class="sync-bar" role="status">
+    <section v-if="sync.enabled" class="sync-bar" role="status">
       <span v-if="sync.pending > 0" class="sync-pending">{{ sync.pending }} 轮待上传，联网后会自动同步</span>
-      <span v-if="sync.failed > 0" class="sync-failed">{{ sync.failed }} 轮上传失败，已保留在本机</span>
+      <span v-else-if="sync.failed > 0" class="sync-failed">{{ sync.failed }} 轮上传失败，已保留在本机</span>
+      <span v-else class="sync-ok">云端同步已开启</span>
       <button v-if="sync.failed > 0" class="sync-retry" @click="doRetry">重试</button>
+      <button v-if="canUpload && total > 0" class="sync-retry" :disabled="syncing" @click="uploadAll">
+        {{ syncing ? '上传中…' : '同步本机记录' }}
+      </button>
+      <span v-if="syncMsg" class="sync-msg">{{ syncMsg }}</span>
     </section>
 
     <details v-if="reports.length" class="progress" open>
@@ -264,7 +293,10 @@ function download(format:'csv'|'json') {
 .sync-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:11px 16px;margin-bottom:18px;border-radius:14px;border:1px solid var(--line);background:var(--surface);font-size:13px;color:var(--muted)}
 .sync-pending::before{content:'◌';margin-right:7px;color:var(--clay)}
 .sync-failed::before{content:'!';margin-right:4px;color:var(--clay);font-weight:700}
+.sync-ok::before{content:'✓';margin-right:7px;color:var(--sage)}
 .sync-retry{margin-left:auto;padding:5px 14px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:transparent;color:var(--clay);font:inherit;font-size:13px;cursor:pointer}
+.sync-retry:disabled{opacity:.5;cursor:default}
+.sync-msg{color:var(--muted);font-size:12.5px}
 .progress{margin:0 0 24px;padding:18px;background:var(--surface);border-radius:18px;border:1px solid var(--line)}
 .progress summary{cursor:pointer;font-size:18px;color:var(--ink)}
 .progress p,.comparison small{font-size:13px;color:var(--muted)}
