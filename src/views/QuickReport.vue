@@ -2,6 +2,7 @@
 import { useRoute } from 'vue-router'
 import { quickReports } from '../core/quick'
 import { correctRate,loadLearns,type LearnRecord } from '../data/rhythmLog'
+import RatingPrompt from '../components/RatingPrompt.vue'
 
 document.title='个人学习报告 · BubbleMusic'
 const id=useRoute().params.id
@@ -58,6 +59,10 @@ function advice(){
         </article>
       </section>
       <aside><b>下一步</b>　{{ advice() }}</aside>
+      <RatingPrompt
+        :rec-id="report.pairs[2].after.id"
+        :solo="report.pairs[2].after.mode==='solo'"
+      />
       <footer><router-link class="primary" to="/learn/L1">从零开始 →</router-link><router-link to="/library">去乐库</router-link></footer>
     </template>
     <p v-else>本机没有找到这次体验的完整记录。<router-link to="/quick">重新体验 →</router-link></p>

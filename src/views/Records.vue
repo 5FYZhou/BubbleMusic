@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { learnCsvSection, loadLearns, participantId, learnBatch, progressByStep, correctRate, stepId, type LearnRecord } from '../data/rhythmLog'
+import { syncStatus, retryFailed, type SyncStatus } from '../data/sync'
 import waveSticker from '../assets/stickers/wave.webp'
 import { quickReports, phaseNames } from '../core/quick'
 
@@ -48,9 +49,17 @@ const hitAvg = computed(() => {
 })
 
 const pid = participantId()
+const sync = ref<SyncStatus>(syncStatus())
+function refreshSync() { sync.value = syncStatus() }
+function doRetry() { retryFailed(); window.setTimeout(refreshSync, 400) }
 
 onMounted(() => {
   document.title = '练习记录 — BubbleMusic'
+  refreshSync()
+  window.addEventListener('online', refreshSync)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('online', refreshSync)
 })
 onBeforeUnmount(() => {
   document.title = 'BubbleMusic · 听四拍，按回来'
@@ -134,6 +143,12 @@ function download(format:'csv'|'json') {
           </div>
         </div>
       </div>
+    </section>
+
+    <section v-if="sync.enabled && (sync.pending > 0 || sync.failed > 0)" class="sync-bar" role="status">
+      <span v-if="sync.pending > 0" class="sync-pending">{{ sync.pending }} 轮待上传，联网后会自动同步</span>
+      <span v-if="sync.failed > 0" class="sync-failed">{{ sync.failed }} 轮上传失败，已保留在本机</span>
+      <button v-if="sync.failed > 0" class="sync-retry" @click="doRetry">重试</button>
     </section>
 
     <details v-if="reports.length" class="progress" open>
@@ -246,6 +261,10 @@ function download(format:'csv'|'json') {
 
 <style scoped>
 .downloads,.comparison{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sync-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:11px 16px;margin-bottom:18px;border-radius:14px;border:1px solid var(--line);background:var(--surface);font-size:13px;color:var(--muted)}
+.sync-pending::before{content:'◌';margin-right:7px;color:var(--clay)}
+.sync-failed::before{content:'!';margin-right:4px;color:var(--clay);font-weight:700}
+.sync-retry{margin-left:auto;padding:5px 14px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:transparent;color:var(--clay);font:inherit;font-size:13px;cursor:pointer}
 .progress{margin:0 0 24px;padding:18px;background:var(--surface);border-radius:18px;border:1px solid var(--line)}
 .progress summary{cursor:pointer;font-size:18px;color:var(--ink)}
 .progress p,.comparison small{font-size:13px;color:var(--muted)}

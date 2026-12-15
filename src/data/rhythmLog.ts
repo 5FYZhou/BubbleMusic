@@ -1,4 +1,13 @@
 import type { Lesson, Report } from '../core/rhythm'
+import { getExperience, type Experience } from './profile'
+import { detectDeviceType, snapshotInputMethods, type DeviceType, type InputMethod } from './device'
+import { enqueue, updateQueued } from './sync'
+
+/** 主观评价；无提示模式 hintHelpful 为 null，跳过为 null */
+export interface LearnRating {
+  difficulty: 1 | 2 | 3 | 4 | 5
+  hintHelpful: 1 | 2 | 3 | 4 | 5 | null
+}
 
 /**
  * 节奏练习的记录。
@@ -34,6 +43,8 @@ export interface LearnEvent {
   b: number
   /** 1=对上，0=没对上（多按或错位） */
   hit: number
+  /** 匹配到的目标音下标（0-based，对应 targets）；多按为 null。补充 hit，不替代它 */
+  ti: number | null
 }
 
 export interface LearnRecord {
@@ -96,6 +107,12 @@ export interface LearnRecord {
   /** 这一轮的目标音，用来复算 */
   targets: { t: number; d: number }[]
   events: LearnEvent[]
+  /** 参与者背景与访问环境，schemaVersion 2 新增；旧记录读时为默认值 */
+  experience?: Experience
+  deviceType?: DeviceType
+  inputMethods?: InputMethod[]
+  /** 练后主观评价，评价后补写；跳过为 null */
+  rating?: LearnRating | null
 }
 
 function rand(n: number): string {
@@ -105,11 +122,23 @@ function rand(n: number): string {
   return s
 }
 
+/** 全局唯一 id，避免人一多时短随机串碰撞；老浏览器退回长随机串 */
+function uuid(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID()
+    }
+  } catch {
+    /* 非安全上下文下 randomUUID 不可用 */
+  }
+  return rand(8) + '-' + Date.now().toString(36) + '-' + rand(8)
+}
+
 /** 匿名编号：第一次打开时生成，只用来把同一个人的多轮练习串起来 */
 export function participantId(): string {
   let v = localStorage.getItem(PID_KEY)
   if (!v) {
-    v = 'bm-' + rand(6)
+    v = 'bm-' + uuid()
     localStorage.setItem(PID_KEY, v)
   }
   return v
@@ -119,7 +148,7 @@ export function participantId(): string {
 export function sessionId(): string {
   let v = sessionStorage.getItem(SID_KEY)
   if (!v) {
-    v = 's-' + rand(5)
+    v = 's-' + uuid()
     sessionStorage.setItem(SID_KEY, v)
   }
   return v
@@ -146,10 +175,30 @@ export function saveLearn(rec: LearnRecord): void {
   } catch {
     /* 存不下就算了，不阻断练习 */
   }
+  // 本地写入与上传队列相互独立：本地裁剪到 400 条不影响待传数据
+  enqueue(learnBatch([rec]).records[0] as Record<string, unknown>)
+}
+
+/**
+ * 评价补写：更新本地记录，并用同一 id 的新快照覆盖队列后重发。
+ * 服务端按 (pid,id) 幂等更新 rating 字段，不新增记录。
+ */
+export function updateLearnRating(id: string, rating: LearnRating | null): boolean {
+  const all = loadLearns()
+  const at = all.findIndex((r) => r.id === id)
+  if (at < 0) return false
+  all[at] = { ...all[at], rating }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all))
+  } catch {
+    /* 存不下就算了 */
+  }
+  updateQueued(learnBatch([all[at]]).records[0] as Record<string, unknown>)
+  return true
 }
 
 export function newLearnId(): string {
-  return rand(8)
+  return uuid()
 }
 
 export function buildRecord(
@@ -159,8 +208,17 @@ export function buildRecord(
   report: Report,
   events: LearnEvent[],
   from = 0,
+  rating: LearnRating | null = null,
 ): LearnRecord {
   const spb = 60000 / lesson.bpm
+  // 从 report.matched 反推每次按下匹配到第几个目标音：
+  // matched[ti]=事件下标，多按的事件不在其中，记为 null。
+  const tiOfEvent = new Map<number, number>()
+  report.matched.forEach((evIdx, targetIdx) => {
+    if (evIdx >= 0) tiOfEvent.set(evIdx, targetIdx)
+  })
+  const sid = sessionId()
+  const stamped = events.map((e, i) => ({ ...e, ti: tiOfEvent.get(i) ?? null }))
   return {
     id: newLearnId(),
     pid: participantId(),
@@ -191,7 +249,11 @@ export function buildRecord(
       .join(''),
     durErr: report.durErr === null ? null : Math.round(report.durErr),
     targets: lesson.notes.map((n) => ({ t: Math.round(n.b * spb), d: Math.round(n.d * spb) })),
-    events,
+    events: stamped,
+    experience: getExperience(),
+    deviceType: detectDeviceType(),
+    inputMethods: snapshotInputMethods(sid),
+    rating,
   }
 }
 
@@ -205,8 +267,15 @@ export function correctRate(r:LearnRecord){
 }
 
 export function learnBatch(rows=loadLearns()){
-  return {schemaVersion:1,records:rows.map(r=>({
-    ...r,stepId:stepId(r),correctRate:correctRate(r),passed:r.passed ?? (r.issue===undefined?null:!r.issue)
+  return {schemaVersion:2,records:rows.map(r=>({
+    ...r,
+    // 旧记录缺字段按默认值补齐，不用当前人资料回填
+    experience:r.experience ?? 'unknown',
+    deviceType:r.deviceType ?? 'unknown',
+    inputMethods:r.inputMethods ?? [],
+    rating:r.rating ?? null,
+    events:(r.events ?? []).map(e=>({ ...e, ti:e.ti ?? null })),
+    stepId:stepId(r),correctRate:correctRate(r),passed:r.passed ?? (r.issue===undefined?null:!r.issue)
   }))}
 }
 
@@ -261,6 +330,7 @@ export function learnCsvSection(): string {
     'duration_step', 'duration_errors_ms', 'duration_hits', 'start_beat', 'backing', 'echo_step', 'replay_count',
     'step_id','passed','correct_rate','onset_errors_ms',
     'quick_id','quick_phase','quick_step','quick_start_ms','interval_error_ms',
+    'experience','device_type','input_methods','rating_difficulty','rating_hint_helpful','event_targets',
   ].join(',')
   const body = rows.map((r) =>
     [
@@ -300,6 +370,9 @@ export function learnCsvSection(): string {
       stepId(r) ?? '', r.passed ?? (r.issue===undefined?'':!r.issue),correctRate(r).toFixed(4),
       r.onsetErrors?.map(e=>e??'M').join(' ') ?? '',
       r.quickId ?? '',r.quickPhase ?? '',r.quickStep ?? '',r.quickStart ?? '',r.intervalError ?? '',
+      r.experience ?? 'unknown',r.deviceType ?? 'unknown','"'+(r.inputMethods ?? []).join(' ')+'"',
+      r.rating?.difficulty ?? '',r.rating?.hintHelpful ?? '',
+      '"'+(r.events ?? []).map(e=>e.ti===null||e.ti===undefined?'M':e.ti).join(' ')+'"',
     ].join(','),
   )
   return [head, ...body].join('\n')

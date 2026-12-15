@@ -8,6 +8,7 @@ import { scoreCells, assessDuration } from '../core/duration'
 import { scoreEcho } from '../core/echoScore'
 import { loadLearns, buildRecord, saveLearn } from '../data/rhythmLog'
 import DurationScore from '../components/DurationScore.vue'
+import RatingPrompt from '../components/RatingPrompt.vue'
 
 const requested=Number(useRoute().query.step)-1
 const index=echoSteps[requested]?requested:0
@@ -24,6 +25,7 @@ let sourceRound:string|undefined
 const mode=ref<RunMode>(), heard=ref(false), pressed=ref(false), beat=ref(-LEAD_BEATS)
 const started=ref(false)
 const feedback=ref<ReturnType<typeof assessDuration>>()
+const ratingRec=ref<{id:string;solo:boolean}|null>(null)
 const guided=ref(false), error=ref(''), tempo=ref(song.bpm)
 const listening=computed(()=>mode.value==='demo')
 const sounding=computed(()=>listening.value && phrase.lesson.notes.some(n=>beat.value>=n.b && beat.value<n.b+n.d-.1))
@@ -52,6 +54,7 @@ function stop(){
 }
 async function play(run:RunMode){
   if(mode.value)return
+  ratingRec.value=null
   feedback.value=undefined
   mode.value=run
   beat.value=-LEAD_BEATS
@@ -97,7 +100,7 @@ session.hooks={
     feedback.value=review
     const attempt=records.value.filter(r=>r.echoStep===index+1).length+1
     const rec=buildRecord(session.lesson,run,attempt,result,raw.map((e,i)=>({
-      t:Math.round(e.t),d:Math.round(e.d),hit:result.marks[i]?1:0,b:0
+      t:Math.round(e.t),d:Math.round(e.d),hit:result.marks[i]?1:0,b:0,ti:null
     })))
     rec.echoStep=index+1
     rec.version='echo-3'
@@ -113,6 +116,8 @@ session.hooks={
     replays=0
     saveLearn(rec)
     records.value.push(rec)
+    // 独立复现（full/recheck）才问评价；慢速跟练 support 不问
+    if(!guided.value) ratingRec.value={id:rec.id,solo:true}
   }
 }
 function down(id:number|'space',stamp:number){
@@ -195,6 +200,12 @@ onBeforeUnmount(()=>{
           <h2>{{ guided?'慢速跟练':'独立复现' }} · {{ feedback.correct }} / {{ feedback.labels.length }} 个音对上</h2>
           <div class="labels"><span v-for="(label,i) in feedback.labels" :key="i" :class="{good:label==='准'}"><small>{{ i+1 }}</small>{{ label }}</span></div>
           <p>{{ feedback.text }}</p>
+          <RatingPrompt
+            v-if="ratingRec"
+            :key="ratingRec.id"
+            :rec-id="ratingRec.id"
+            :solo="ratingRec.solo"
+          />
         </div>
         <footer class="acts">
           <button class="btn ghost" @click="play('demo')">再听一次</button>

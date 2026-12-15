@@ -7,6 +7,7 @@ import { evaluate, LEAD_BEATS, PRECISIONS, windowsOf, type Lesson, type Precisio
 import { steps as pulseSteps, coach } from '../core/pulse'
 import { durationSteps, scoreCells, assessDuration } from '../core/duration'
 import DurationScore from '../components/DurationScore.vue'
+import RatingPrompt from '../components/RatingPrompt.vue'
 import { buildRecord, loadLearns, saveLearn } from '../data/rhythmLog'
 import bulb from '../assets/stickers/bulb.webp'
 
@@ -31,6 +32,7 @@ const beat = ref(-1)
 const pressed = ref(false)
 const result = ref<Report>()
 const baseline = ref<Report>()
+const ratingRec = ref<{ id: string; solo: boolean } | null>(null)
 const source = ref('')
 const offset = ref(0)
 const error = ref('')
@@ -149,6 +151,7 @@ function next(){
   else select(index.value+1)
 }
 async function play(kind:Round){
+  ratingRec.value=null
   if(kind==='full'||kind==='demo') {
     baseline.value=undefined
     source.value=''
@@ -181,7 +184,7 @@ session.hooks={
     const from=duration?scoreCells(durationSteps[index.value]!.pattern).filter(c=>!c.rest && c.b<startBeat).length:startBeat
     const rec=buildRecord(session.lesson,visual.value?'guided':'solo',
       records.value.filter(v=>(duration?v.durationStep:v.pulseStep)===index.value+1).length+1,r,
-      raw.map((e,i)=>({t:Math.round(e.t),d:Math.round(e.d),b:0,hit:r.marks[i]?1:0})),from)
+      raw.map((e,i)=>({t:Math.round(e.t),d:Math.round(e.d),b:0,hit:r.marks[i]?1:0,ti:null})),from)
     const exercise=round.value
     const item={...rec,exercise,...(duration?{version:'duration-2',backing:backing.value,durationStep:index.value+1,
       durationErrors:timing.value?.errors,durationHits:timing.value?.correct,startBeat}:
@@ -189,6 +192,8 @@ session.hooks={
       sourceRound:source.value,issue:feedback.issue,passed:!feedback.issue,audibleBeats:session.audibleBeats}
     saveLearn(item)
     records.value.push(item)
+    // support/listen 是会立即自动进入下一轮的中间步骤，不在这里问评价
+    if(!['support','listen'].includes(exercise)) ratingRec.value={id:item.id,solo:!visual.value}
     if(exercise==='support'){play('listen');return}
     if(exercise==='listen'){play('recheck');return}
     result.value=r
@@ -270,6 +275,12 @@ onBeforeUnmount(()=>{
           <p class="r-comment">{{ advice.text }}</p>
           <p v-if="baseline && timing" class="comparison">带练前 → 复测　时值准确 {{ beforeCorrect }} → {{ timing.correct }} 个　踩准 {{ baseline.perfect }} → {{ result.perfect }} 个</p>
           <p v-else-if="baseline" class="comparison">带练前 → 复测　踩准 {{ baseline.perfect }} → {{ result.perfect }} 拍　漏拍 {{ baseline.misses }} → {{ result.misses }}　多点 {{ baseline.extras }} → {{ result.extras }}</p>
+          <RatingPrompt
+            v-if="ratingRec"
+            :key="ratingRec.id"
+            :rec-id="ratingRec.id"
+            :solo="ratingRec.solo"
+          />
         </div>
         <footer class="acts result-actions">
           <button v-if="advice.issue" class="btn primary" @click="drill">跟着练{{ focus }} →</button>

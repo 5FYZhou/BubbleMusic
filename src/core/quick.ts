@@ -41,7 +41,7 @@ export function finishQuick(task:ReturnType<typeof quickTask>,raw:RawEvent[],id:
   const feedback=timing ?? coach(result)
   const attempt=!training || round==='warmup'?1:round==='full'?2:3
   const row=buildRecord(lesson,visual?'guided':'solo',attempt,result,raw.map((e,i)=>({
-    t:Math.round(e.t),d:Math.round(e.d),b:0,hit:result.marks[i]?1:0
+    t:Math.round(e.t),d:Math.round(e.d),b:0,hit:result.marks[i]?1:0,ti:null
   })))
   const rec:LearnRecord={...row,quickId:id,quickPhase:phase,quickStep:index+1,quickStart:start,
     version:'quick-2',exercise:round,sourceRound:source,audibleBeats:audible,

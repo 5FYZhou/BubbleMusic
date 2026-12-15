@@ -31,6 +31,7 @@ import {
 } from '../core/rhythm'
 import { RhythmSession } from '../core/session'
 import { buildRecord, loadLearns, saveLearn } from '../data/rhythmLog'
+import RatingPrompt from '../components/RatingPrompt.vue'
 import bulbSticker from '../assets/stickers/bulb.webp'
 import checkSticker from '../assets/stickers/check.webp'
 import crossSticker from '../assets/stickers/cross.webp'
@@ -66,6 +67,8 @@ const holding = ref(false)
 const attempt = ref(1)
 const report = ref<Report | null>(null)
 const guidedReport = ref<Report | null>(null)
+/** 当前已保存轮次的 id，用于结果页补写评价 */
+const lastRecId = ref('')
 const litFlags = ref<boolean[]>([])
 const flashing = ref(false)
 
@@ -272,6 +275,7 @@ function reset() {
   report.value = null
   guidedReport.value = null
   pickNote.value = null
+  lastRecId.value = ''
   attempt.value = attemptSeed()
   phase.value = 'idle'
 }
@@ -299,21 +303,22 @@ function finish(mode: 'guided' | 'solo') {
   report.value = r
   if (mode === 'guided') guidedReport.value = r
 
-  saveLearn(
-    buildRecord(
-      lesson.value,
-      mode,
-      attempt.value,
-      r,
-      raw.map((e, i) => ({
-        b: 0,
-        t: Math.round(e.t),
-        d: Math.round(e.d),
-        hit: r.marks[i] ? 1 : 0,
-      })),
-      fromNote.value,
-    ),
+  const rec = buildRecord(
+    lesson.value,
+    mode,
+    attempt.value,
+    r,
+    raw.map((e, i) => ({
+      b: 0,
+      t: Math.round(e.t),
+      d: Math.round(e.d),
+      hit: r.marks[i] ? 1 : 0,
+      ti: null,
+    })),
+    fromNote.value,
   )
+  saveLearn(rec)
+  lastRecId.value = rec.id
   attempt.value += 1
   pickNote.value = null
   phase.value = 'done'
@@ -598,6 +603,12 @@ onBeforeUnmount(() => {
 
         <p class="r-comment serif">{{ report.comment }}</p>
         <p v-if="compareText" class="r-compare">{{ compareText }}</p>
+        <RatingPrompt
+          v-if="lastRecId"
+          :key="lastRecId"
+          :rec-id="lastRecId"
+          :solo="report !== guidedReport"
+        />
       </div>
 
       <footer class="acts">
