@@ -1,3 +1,5 @@
+// 旧平台（Cloudflare Workers）遗留配置，现已改用腾讯云 CloudBase，见 docs/CloudBase部署.md。
+// 保留仅为记录，勿用于部署。
 {
   "name": "bubblemusic",
   "compatibility_date": "2026-12-15",
