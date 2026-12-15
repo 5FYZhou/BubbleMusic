@@ -21,5 +21,6 @@ export const router = createRouter({
     { path: '/learn/L3', component: Echo },
     { path: '/learn/:id', name: 'learn', component: Learn },
     { path: '/records', name: 'records', component: Records },
+    { path: '/admin', name: 'admin', component: () => import('../views/Admin.vue') },
   ],
 })
